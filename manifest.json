@@ -1,6 +1,8 @@
 {
+  "id": "./index.html",
   "name": "SS MANDI PURCHASE SOLUTION",
   "short_name": "SS MANDI",
+  "lang": "hi",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
