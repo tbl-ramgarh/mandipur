@@ -13,33 +13,71 @@
   <meta name="apple-mobile-web-app-title" content="SS MANDI">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <style>
-    :root { --off: 6px; }   /* banner chhupane ka number, yahin badlo */
-    html, body { margin:0; height:100%; overflow:hidden; background:#ffffff; }
+    :root { --off: 6px; }
+    html, body {
+      margin: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #fff;
+      overscroll-behavior: none;
+    }
     iframe {
-      position:absolute; left:0; top:calc(-1 * var(--off));
-      width:100%; height:calc(100% + var(--off));
-      border:0;
+      position: absolute;
+      left: 0;
+      top: calc(-1 * var(--off));
+      width: 100%;
+      height: calc(100% + var(--off));
+      border: 0;
+      background: #fff;
     }
     #splash {
-      position:fixed; inset:0; z-index:10; background:#ffffff;
-      display:flex; flex-direction:column; align-items:center; justify-content:center;
-      font-family:sans-serif; transition:opacity .4s ease;
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+      background: #fff;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      font-family: Arial, sans-serif;
+      transition: opacity .4s ease;
+      padding: 20px;
+      padding-bottom: env(safe-area-inset-bottom, 20px);
     }
-    #splash.hide { opacity:0; pointer-events:none; }
-    #splash img { width:150px; height:150px; animation:pulse 1.4s ease-in-out infinite; }
-    #splash .load { margin:18px 0 0; font-size:15px; color:#0b2a6b; }
+    #splash.hide { opacity: 0; pointer-events: none; }
+    #splash img {
+      width: 150px;
+      height: 150px;
+      max-width: 42vw;
+      max-height: 42vw;
+      object-fit: contain;
+      animation: pulse 1.4s ease-in-out infinite;
+    }
+    #splash .load { margin: 18px 0 0; font-size: 15px; color: #0b2a6b; }
     #splash .dev {
-      position:absolute; left:0; right:0;
-      bottom:calc(24px + env(safe-area-inset-bottom, 0px));
-      text-align:center; font-size:13px; color:#555; line-height:1.6;
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+      text-align: center;
+      font-size: 13px;
+      color: #555;
+      line-height: 1.6;
     }
-    #splash .dev b { color:#0b2a6b; }
-    @keyframes pulse { 0%,100%{transform:scale(1);opacity:1} 50%{transform:scale(1.06);opacity:.85} }
+    #splash .dev b { color: #0b2a6b; }
+    @keyframes pulse {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.06); opacity: .85; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      #splash, #splash img { transition: none; animation: none; }
+    }
   </style>
 </head>
 <body>
-  <div id="splash">
-    <img src="icon-512.png" alt="Logo">
+  <div id="splash" aria-live="polite">
+    <img src="icon-512.png" alt="SS MANDI Logo">
     <p class="load">Loading...</p>
     <div class="dev">
       Developer : <b>Satveer Jat</b><br>
@@ -47,18 +85,166 @@
     </div>
   </div>
 
-  <iframe id="app" src="https://script.google.com/macros/s/AKfycbxgN4G5XLh9zZGw9tQRAWCINur6L8NX7RAubjOG31DLLYrAfNAebi6p7rkD283_8eqZ4w/exec"
-          allow="camera; microphone; geolocation; clipboard-write"></iframe>
+  <iframe
+    id="app"
+    title="SS MANDI PURCHASE APP"
+    src="https://script.google.com/macros/s/AKfycbxgN4G5XLh9zZGw9tQRAWCINur6L8NX7RAubjOG31DLLYrAfNAebi6p7rkD283_8eqZ4w/exec"
+    allow="camera; microphone; geolocation; clipboard-write"
+    referrerpolicy="strict-origin-when-cross-origin">
+  </iframe>
 
   <script>
-    var sp = document.getElementById('splash');
-    function hideSplash() { sp.classList.add('hide'); setTimeout(function () { sp.style.display = 'none'; }, 450); }
-    document.getElementById('app').addEventListener('load', hideSplash);
-    setTimeout(hideSplash, 10000);   // 10 sec baad kisi bhi halat me hata do
+    (function () {
+      'use strict';
 
-    if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('sw.js');
-    }
+      var splash = document.getElementById('splash');
+      var frame = document.getElementById('app');
+      var deferredInstallPrompt = null;
+      var trustedAppOrigin = '';
+      var splashHidden = false;
+      var GITHUB_ORIGIN = 'https://tbl-ramgarh.github.io';
+
+      function hideSplash() {
+        if (splashHidden) return;
+        splashHidden = true;
+        splash.classList.add('hide');
+        window.setTimeout(function () {
+          splash.style.display = 'none';
+        }, 450);
+      }
+
+      function isInstalled() {
+        try {
+          return !!(
+            (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
+            (window.matchMedia && window.matchMedia('(display-mode: fullscreen)').matches) ||
+            window.navigator.standalone === true
+          );
+        } catch (err) {
+          return false;
+        }
+      }
+
+      function isTrustedAppsScriptOrigin(origin) {
+        try {
+          var host = new URL(origin).hostname.toLowerCase();
+          return host === 'script.google.com' ||
+            host === 'script.googleusercontent.com' ||
+            host.endsWith('.script.googleusercontent.com');
+        } catch (err) {
+          return false;
+        }
+      }
+
+      function sendToApp(type, extra) {
+        if (!trustedAppOrigin || !frame.contentWindow) return;
+        var message = Object.assign({ type: type }, extra || {});
+        try {
+          frame.contentWindow.postMessage(message, trustedAppOrigin);
+        } catch (err) {
+          // The iframe may be navigating between the Apps Script domains.
+        }
+      }
+
+      function sendInstallState() {
+        if (isInstalled()) {
+          sendToApp('SS_PWA_ALREADY_INSTALLED');
+        } else if (deferredInstallPrompt) {
+          sendToApp('SS_PWA_INSTALL_READY');
+        } else {
+          // iOS Safari and browsers that do not expose beforeinstallprompt
+          // receive an in-app instruction to use their browser's install menu.
+          sendToApp('SS_PWA_INSTALL_FALLBACK');
+        }
+      }
+
+      frame.addEventListener('load', function () {
+        hideSplash();
+        // The Apps Script frame sends SS_PWA_CHECK after it initializes.
+        // Its message establishes the trusted iframe origin before replies.
+      });
+
+      // Never leave the splash screen covering the application indefinitely.
+      window.setTimeout(hideSplash, 10000);
+
+      // PWA install prompt is owned by this top-level GitHub Pages document.
+      // The cross-origin Apps Script iframe cannot call beforeinstallprompt itself.
+      window.addEventListener('beforeinstallprompt', function (event) {
+        event.preventDefault();
+        deferredInstallPrompt = event;
+        sendInstallState();
+      });
+
+      window.addEventListener('appinstalled', function () {
+        deferredInstallPrompt = null;
+        sendToApp('SS_PWA_INSTALLED');
+      });
+
+      // Receive the install request/check from the Apps Script login page.
+      window.addEventListener('message', function (event) {
+        if (event.source !== frame.contentWindow) return;
+        if (!isTrustedAppsScriptOrigin(event.origin)) return;
+        if (!event.data || typeof event.data.type !== 'string') return;
+
+        // Remember the actual Apps Script origin (script.google.com or its
+        // googleusercontent redirect) and reply only to this trusted origin.
+        trustedAppOrigin = event.origin;
+
+        if (event.data.type === 'SS_PWA_CHECK') {
+          sendInstallState();
+          return;
+        }
+
+        if (event.data.type !== 'SS_PWA_INSTALL_REQUEST') return;
+
+        if (isInstalled()) {
+          sendToApp('SS_PWA_ALREADY_INSTALLED');
+          return;
+        }
+
+        if (!deferredInstallPrompt) {
+          sendToApp('SS_PWA_INSTALL_FALLBACK');
+          return;
+        }
+
+        var promptEvent = deferredInstallPrompt;
+        deferredInstallPrompt = null;
+        try {
+          Promise.resolve(promptEvent.prompt()).then(function () {
+            return promptEvent.userChoice;
+          }).then(function (choice) {
+            var outcome = choice && choice.outcome === 'accepted' ? 'accepted' : 'dismissed';
+            sendToApp('SS_PWA_INSTALL_RESULT', { outcome: outcome });
+            if (outcome === 'accepted') {
+              // appinstalled will update the button when the browser confirms it.
+              window.setTimeout(sendInstallState, 1200);
+            }
+          }).catch(function () {
+            sendToApp('SS_PWA_INSTALL_FALLBACK');
+          });
+        } catch (err) {
+          sendToApp('SS_PWA_INSTALL_FALLBACK');
+        }
+      });
+
+      // Keep the service worker registration relative to /mandipur/ so the
+      // existing manifest and cache scope continue to work on GitHub Pages.
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', function () {
+          navigator.serviceWorker.register(new URL('sw.js', document.baseURI).toString())
+            .catch(function (err) {
+              // The main application can still run if service worker setup fails.
+              console.warn('SS MANDI service worker registration failed:', err);
+            });
+        });
+      }
+
+      // Avoid unused origin constants being accidentally mixed with the
+      // Apps Script message target; the app explicitly targets this origin.
+      if (window.location.origin !== GITHUB_ORIGIN) {
+        console.warn('SS MANDI PWA is running from an unexpected origin:', window.location.origin);
+      }
+    })();
   </script>
 </body>
 </html>
