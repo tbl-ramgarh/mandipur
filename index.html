@@ -245,6 +245,28 @@
         console.warn('SS MANDI PWA is running from an unexpected origin:', window.location.origin);
       }
     })();
+    (function(){
+  var SR=window.SpeechRecognition||window.webkitSpeechRecognition,rec=null;
+  function trusted(o){try{var h=new URL(o).hostname.toLowerCase();return h==='script.google.com'||h.endsWith('.googleusercontent.com')}catch(e){return false}}
+  window.addEventListener('message',function(e){
+    var d=e.data;
+    if(!d||typeof d.type!=='string'||d.type.indexOf('SS_VOICE_')!==0||!trusted(e.origin))return;
+    var src=e.source,org=e.origin;
+    function reply(m){try{src.postMessage(m,org)}catch(x){}}
+    if(d.type==='SS_VOICE_PING'){reply({type:'SS_VOICE_READY',ok:!!SR});return}
+    if(d.type==='SS_VOICE_STOP'){if(rec)try{rec.stop()}catch(x){}return}
+    if(d.type!=='SS_VOICE_START')return;
+    if(!SR){reply({type:'SS_VOICE_ERROR',error:'unsupported'});return}
+    try{
+      rec=new SR();rec.lang=d.lang==='hi-IN'?'hi-IN':'en-IN';rec.interimResults=false;rec.maxAlternatives=4;
+      rec.onstart=function(){reply({type:'SS_VOICE_STATE',on:true})};
+      rec.onresult=function(ev){var a=[];for(var i=0;i<ev.results[0].length;i++)a.push(ev.results[0][i].transcript);reply({type:'SS_VOICE_RESULT',alts:a})};
+      rec.onerror=function(ev){reply({type:'SS_VOICE_ERROR',error:ev.error})};
+      rec.onend=function(){reply({type:'SS_VOICE_STATE',on:false})};
+      rec.start();
+    }catch(x){reply({type:'SS_VOICE_ERROR',error:'start-failed'})}
+  });
+})();
   </script>
 </body>
 </html>
